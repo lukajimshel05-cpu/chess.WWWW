@@ -1,0 +1,18 @@
+.light { background: #f0f4fc; }
+.dark { background: #4b8be8; }
+
+.sq img {
+  width: 90%;
+  height: 90%;
+  pointer-events: none;
+}
+
+.sel { background: #f7e26b !important; }
+
+.hint {
+  background-image: radial-gradient(circle, rgba(0,0,0,.3) 20%, transparent 22%);
+}
+.hint.cap {
+  background-image: none;
+  box-shadow: inset 0 0 0 4px rgba(220, 60, 60, .7);
+}
