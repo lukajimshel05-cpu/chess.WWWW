@@ -84,7 +84,7 @@
       align-items: center;
       gap: 14px;
     }
-    #status { min-height: 22px; font-weight: bold; }
+    #status { min-height: 22px; font-weight: bold; text-align: center; }
     #board {
       display: grid;
       grid-template-columns: repeat(8, 1fr);
@@ -109,6 +109,7 @@
       pointer-events: none;
     }
     .sel { background: #f7e26b !important; }
+    .check { background-image: radial-gradient(circle, #ff3b3b 25%, rgba(255,59,59,0) 75%); }
     .hint { background-image: radial-gradient(circle, rgba(0,0,0,.3) 20%, transparent 22%); }
     .hint.cap { background-image: none; box-shadow: inset 0 0 0 4px rgba(220,60,60,.7); }
     .controls { display: flex; gap: 10px; }
@@ -178,7 +179,7 @@
       "........", "........", "PPPPPPPP", "RNBQKBNR"
     ];
 
-    var board, whiteTurn, selected, moves, over, winner;
+    var board, whiteTurn, selected, moves, over, winner, result, checkNow;
     var difficulty = "easy";
     var busy = false;
     var botTimer = null;
@@ -221,20 +222,9 @@
       showMain();
     }
 
-    /* ---------- GAME LOGIC ---------- */
+    /* ---------- CHESS RULES ---------- */
 
-    function newGame() {
-      clearTimeout(botTimer);
-      busy = false;
-      board = START.map(function (row) { return row.split(""); });
-      whiteTurn = true;
-      selected = null;
-      moves = [];
-      over = false;
-      winner = null;
-      render();
-    }
-
+    // ყველა სვლა შახის გათვალისწინების გარეშე
     function getMoves(bd, r, c) {
       var p = bd[r][c];
       var white = isWhite(p);
@@ -295,14 +285,82 @@
       return captured;
     }
 
-    function finishMove(captured) {
+    // არის თუ არა მეფე შახში
+    function inCheck(bd, white) {
+      var kingChar = white ? "K" : "k";
+      var kr = -1, kc = -1;
+      for (var r = 0; r < 8; r++) {
+        for (var c = 0; c < 8; c++) {
+          if (bd[r][c] === kingChar) { kr = r; kc = c; }
+        }
+      }
+      if (kr < 0) return false;
+
+      for (var rr = 0; rr < 8; rr++) {
+        for (var cc = 0; cc < 8; cc++) {
+          var p = bd[rr][cc];
+          if (p !== "." && isWhite(p) !== white) {
+            var ms = getMoves(bd, rr, cc);
+            for (var i = 0; i < ms.length; i++) {
+              if (ms[i][0] === kr && ms[i][1] === kc) return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    // დაშვებული სვლები ერთი ფიგურისთვის (შახის გათვალისწინებით)
+    function legalFor(bd, r, c) {
+      var white = isWhite(bd[r][c]);
+      return getMoves(bd, r, c).filter(function (m) {
+        var nb = copyBoard(bd);
+        applyMove(nb, r, c, m[0], m[1]);
+        return !inCheck(nb, white);
+      });
+    }
+
+    function hasLegalMove(bd, white) {
+      for (var r = 0; r < 8; r++) {
+        for (var c = 0; c < 8; c++) {
+          var p = bd[r][c];
+          if (p !== "." && isWhite(p) === white && legalFor(bd, r, c).length > 0) return true;
+        }
+      }
+      return false;
+    }
+
+    /* ---------- GAME FLOW ---------- */
+
+    function newGame() {
+      clearTimeout(botTimer);
+      busy = false;
+      board = START.map(function (row) { return row.split(""); });
+      whiteTurn = true;
       selected = null;
       moves = [];
-      if (captured.toLowerCase() === "k") {
+      over = false;
+      winner = null;
+      result = null;
+      checkNow = false;
+      render();
+    }
+
+    function finishMove() {
+      selected = null;
+      moves = [];
+      whiteTurn = !whiteTurn;
+      checkNow = inCheck(board, whiteTurn);
+
+      if (!hasLegalMove(board, whiteTurn)) {
         over = true;
-        winner = whiteTurn ? "white" : "black";
-      } else {
-        whiteTurn = !whiteTurn;
+        if (checkNow) {
+          result = "mate";
+          winner = whiteTurn ? "black" : "white";
+        } else {
+          result = "stalemate";
+          winner = null;
+        }
       }
     }
 
@@ -314,11 +372,11 @@
       if (over || busy || !whiteTurn) return;
 
       if (selected && isMove(r, c)) {
-        var captured = applyMove(board, selected[0], selected[1], r, c);
-        finishMove(captured);
-      } else if (board[r][c] !== "." && isWhite(board[r][c]) === true) {
+        applyMove(board, selected[0], selected[1], r, c);
+        finishMove();
+      } else if (board[r][c] !== "." && isWhite(board[r][c])) {
         selected = [r, c];
-        moves = getMoves(board, r, c);
+        moves = legalFor(board, r, c);
       } else {
         selected = null;
         moves = [];
@@ -330,6 +388,7 @@
 
     /* ---------- BOT ---------- */
 
+    // სწრაფი ძებნისთვის (შახის შემოწმების გარეშე)
     function allMoves(bd, white) {
       var list = [];
       for (var r = 0; r < 8; r++) {
@@ -347,6 +406,26 @@
         }
       }
       list.sort(function (a, b) { return b.v - a.v; });
+      return list;
+    }
+
+    // ბოტის რეალური სვლები (მხოლოდ დაშვებული)
+    function botLegalMoves() {
+      var list = [];
+      for (var r = 0; r < 8; r++) {
+        for (var c = 0; c < 8; c++) {
+          var p = board[r][c];
+          if (p !== "." && !isWhite(p)) {
+            legalFor(board, r, c).forEach(function (m) {
+              var target = board[m[0]][m[1]];
+              list.push({
+                sr: r, sc: c, r: m[0], c: m[1],
+                v: target === "." ? 0 : VAL[target.toLowerCase()]
+              });
+            });
+          }
+        }
+      }
       return list;
     }
 
@@ -407,8 +486,9 @@
     }
 
     function pickBotMove() {
-      var list = allMoves(board, false);
+      var list = botLegalMoves();
       if (list.length === 0) return null;
+      list.sort(function (a, b) { return b.v - a.v; });
 
       if (difficulty === "easy") {
         var caps = list.filter(function (m) { return m.v > 0; });
@@ -424,10 +504,8 @@
 
       list.forEach(function (m) {
         var nb = copyBoard(board);
-        var cap = applyMove(nb, m.sr, m.sc, m.r, m.c);
-        var score = cap.toLowerCase() === "k"
-          ? 100000
-          : minimax(nb, depth - 1, -Infinity, Infinity, false);
+        applyMove(nb, m.sr, m.sc, m.r, m.c);
+        var score = minimax(nb, depth - 1, -Infinity, Infinity, false);
         score += Math.random() * 0.05;
         if (score > bestScore) {
           bestScore = score;
@@ -442,12 +520,9 @@
       render();
       botTimer = setTimeout(function () {
         var m = pickBotMove();
-        if (m === null) {
-          over = true;
-          winner = "white";
-        } else {
-          var captured = applyMove(board, m.sr, m.sc, m.r, m.c);
-          finishMove(captured);
+        if (m !== null) {
+          applyMove(board, m.sr, m.sc, m.r, m.c);
+          finishMove();
         }
         busy = false;
         render();
@@ -464,6 +539,8 @@
 
       var p = board[r][c];
       if (p !== ".") {
+        if (checkNow && p === (whiteTurn ? "K" : "k")) sq.classList.add("check");
+
         var img = document.createElement("img");
         img.src = pieceUrl(p);
         img.alt = p;
@@ -490,9 +567,17 @@
       var level = difficulty.toUpperCase();
       var text;
       if (over) {
-        text = winner === "white" ? "შენ მოიგე! 🎉" : "ბოტმა მოგიგო 🤖";
+        if (result === "stalemate") {
+          text = "პატი: ფრე 🤝";
+        } else {
+          text = winner === "white"
+            ? "შახი და მატი! შენ მოიგე! 🎉"
+            : "შახი და მატი! ბოტმა მოგიგო 🤖";
+        }
+      } else if (whiteTurn) {
+        text = (checkNow ? "შახი! " : "") + "შენი სვლა (" + level + ")";
       } else {
-        text = whiteTurn ? "შენი სვლა (" + level + ")" : "ბოტი ფიქრობს...";
+        text = (checkNow ? "შახი ბოტს! " : "") + "ბოტი ფიქრობს...";
       }
       statusEl.textContent = text;
     }
