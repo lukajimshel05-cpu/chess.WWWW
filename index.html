@@ -119,54 +119,6 @@
       color: #ffd45c;
     }
 
-    /* YOUTUBE */
-    .yt-box {
-      position: fixed;
-      left: 40px;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 230px;
-      padding: 20px 18px;
-      text-align: center;
-      font-size: 11px;
-      letter-spacing: 3px;
-      color: #9fc4ea;
-      background: rgba(10, 22, 38, 0.8);
-      border: 1px solid rgba(120, 170, 220, 0.25);
-      border-radius: 16px;
-      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
-    }
-    .yt-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 12px;
-      padding: 11px 24px;
-      background: linear-gradient(135deg, #ff2b2b, #cc0000);
-      color: #fff;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      text-decoration: none;
-      border-radius: 999px;
-      box-shadow: 0 6px 16px rgba(255, 0, 0, 0.3);
-      transition: transform 0.15s, box-shadow 0.15s;
-    }
-    .yt-btn:hover {
-      transform: translateY(-3px) scale(1.03);
-      box-shadow: 0 10px 22px rgba(255, 0, 0, 0.45);
-    }
-    .yt-name { margin-top: 10px; font-size: 10px; letter-spacing: 2px; color: #7d92a9; }
-
-    @media (max-width: 900px) {
-      .yt-box {
-        top: auto;
-        bottom: 16px;
-        left: 50%;
-        transform: translateX(-50%);
-      }
-    }
-
     /* GAME */
     #game {
       display: none;
@@ -268,10 +220,24 @@
       </div>
     </div>
 
-    <div class="yt-box">
-      FOLLOW US IN YOUTUBE<br>
-      <a class="yt-btn" href="https://www.youtube.com/@karaqqa" target="_blank" rel="noopener">▶ SUBSCRIBE</a>
-      <div class="yt-name">youtube.com/@karaqqa</div>
+    <!-- YOUTUBE + DISCORD ბარათი -->
+    <div style="position:fixed; top:50%; left:40px; transform:translateY(-50%); width:230px; padding:20px 18px; text-align:center; font-family:Arial,sans-serif; font-size:11px; letter-spacing:3px; color:#9fc4ea; background:rgba(10,22,38,0.85); border:1px solid rgba(120,170,220,0.3); border-radius:16px; box-shadow:0 14px 40px rgba(0,0,0,0.5);">
+      FOLLOW US IN YOUTUBE
+      <br>
+      <a href="https://www.youtube.com/@karaqqa" target="_blank" rel="noopener"
+         style="display:inline-block; margin-top:12px; padding:11px 24px; background:linear-gradient(135deg,#ff2b2b,#cc0000); color:#fff; font-size:13px; font-weight:700; letter-spacing:2px; text-decoration:none; border-radius:999px; box-shadow:0 6px 16px rgba(255,0,0,0.3);">
+        ▶ SUBSCRIBE
+      </a>
+      <div style="margin-top:10px; font-size:10px; letter-spacing:2px; color:#7d92a9;">youtube.com/@karaqqa</div>
+
+      <div style="margin:18px 0 0; padding-top:16px; border-top:1px solid rgba(120,170,220,0.2);">
+        JOIN OUR DISCORD
+        <br>
+        <a href="https://discord.gg/9BhtdYRDd" target="_blank" rel="noopener"
+           style="display:inline-block; margin-top:12px; padding:11px 24px; background:linear-gradient(135deg,#6b78f6,#4752c4); color:#fff; font-size:13px; font-weight:700; letter-spacing:2px; text-decoration:none; border-radius:999px; box-shadow:0 6px 16px rgba(88,101,242,0.35);">
+          💬 JOIN DISCORD
+        </a>
+      </div>
     </div>
   </div>
 
