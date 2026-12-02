@@ -147,6 +147,9 @@
       border: 8px solid #1c3a5c;
       border-radius: 14px;
       overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
       box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6), 0 0 0 2px rgba(120, 170, 220, 0.25);
     }
     .sq {
@@ -168,9 +171,7 @@
       object-fit: contain;
       pointer-events: none;
       filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35));
-      transition: transform 0.15s;
     }
-    .sq:hover img { transform: scale(1.06); }
 
     .sel { background: #f7e26b !important; box-shadow: inset 0 0 14px rgba(255, 190, 0, 0.7); }
     .check { background-image: radial-gradient(circle, #ff3b3b 25%, rgba(255, 59, 59, 0) 75%); }
@@ -274,6 +275,7 @@
     var difficulty = "easy";
     var busy = false;
     var botTimer = null;
+    var drag = null;
 
     var boardEl = document.getElementById("board");
     var statusEl = document.getElementById("status");
@@ -307,6 +309,7 @@
 
     function showLobby() {
       clearTimeout(botTimer);
+      cancelDrag();
       busy = false;
       gameEl.style.display = "none";
       lobbyEl.style.display = "block";
@@ -425,6 +428,7 @@
 
     function newGame() {
       clearTimeout(botTimer);
+      cancelDrag();
       busy = false;
       board = START.map(function (row) { return row.split(""); });
       whiteTurn = true;
@@ -476,6 +480,59 @@
 
       if (!over && !whiteTurn) scheduleBot();
     }
+
+    /* ---------- DRAG & DROP ---------- */
+
+    function moveGhost(e) {
+      if (!drag) return;
+      drag.ghost.style.left = (e.clientX - drag.size / 2) + "px";
+      drag.ghost.style.top = (e.clientY - drag.size / 2) + "px";
+    }
+
+    function startDrag(e, r, c) {
+      var p = board[r][c];
+      var first = boardEl.firstChild;
+      var size = first.getBoundingClientRect().width * 0.88;
+      var ghost = document.createElement("img");
+      ghost.src = pieceUrl(p);
+      ghost.style.cssText =
+        "position:fixed; pointer-events:none; z-index:9999;" +
+        "width:" + size + "px; height:" + size + "px;" +
+        "filter:drop-shadow(0 8px 10px rgba(0,0,0,0.5));";
+      document.body.appendChild(ghost);
+      drag = { r: r, c: c, ghost: ghost, size: size };
+      moveGhost(e);
+    }
+
+    function cancelDrag() {
+      if (!drag) return;
+      drag.ghost.remove();
+      drag = null;
+    }
+
+    function endDrag(e) {
+      if (!drag) return;
+      var d = drag;
+      drag = null;
+      d.ghost.remove();
+
+      var el = document.elementFromPoint(e.clientX, e.clientY);
+      var sq = el && el.closest ? el.closest(".sq") : null;
+      if (sq) {
+        var tr = +sq.dataset.r, tc = +sq.dataset.c;
+        if ((tr !== d.r || tc !== d.c) && isMove(tr, tc)) {
+          onSquare(tr, tc);
+          return;
+        }
+      }
+      render();
+    }
+
+    document.addEventListener("pointermove", moveGhost);
+    document.addEventListener("pointerup", endDrag);
+    document.addEventListener("pointercancel", function () {
+      if (drag) { cancelDrag(); render(); }
+    });
 
     /* ---------- BOT ---------- */
 
@@ -625,6 +682,8 @@
     function makeSquare(r, c) {
       var sq = document.createElement("div");
       sq.className = "sq " + ((r + c) % 2 === 0 ? "light" : "dark");
+      sq.dataset.r = r;
+      sq.dataset.c = c;
       if (selected && selected[0] === r && selected[1] === c) sq.classList.add("sel");
       if (isMove(r, c)) sq.classList.add("hint");
 
@@ -636,6 +695,7 @@
         img.src = pieceUrl(p);
         img.alt = p;
         img.draggable = false;
+        if (drag && drag.r === r && drag.c === c) img.style.opacity = "0.35";
         img.onerror = function () {
           sq.textContent = GLYPH[p.toLowerCase()] + "\uFE0E";
           sq.style.color = isWhite(p) ? "#fff" : "#111";
@@ -643,7 +703,24 @@
         sq.appendChild(img);
         if (sq.classList.contains("hint")) sq.classList.add("cap");
       }
-      sq.addEventListener("click", function () { onSquare(r, c); });
+
+      sq.addEventListener("pointerdown", function (e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        if (over || busy || !whiteTurn) return;
+
+        // მეორე დაჭერა: სვლა მონიშნულ უჯრაზე
+        if (selected && isMove(r, c)) {
+          onSquare(r, c);
+          return;
+        }
+        var q = board[r][c];
+        if (q !== "." && isWhite(q)) {
+          startDrag(e, r, c);   // ფიგურის ჩაჭერა და გადათრევა
+          onSquare(r, c);       // ფიგურის არჩევა და სვლების ჩვენება
+        } else {
+          onSquare(r, c);
+        }
+      });
       return sq;
     }
 
