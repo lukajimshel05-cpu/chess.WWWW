@@ -6,75 +6,165 @@
   <title>Chess</title>
   <style>
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
       min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at center, #203d5b 0%, #101d30 60%, #080e18 100%);
-      color: white;
-      font-family: Arial, sans-serif;
+      color: #fff;
+      font-family: "Segoe UI", Roboto, Arial, sans-serif;
+      background: linear-gradient(135deg, #0b1626, #16314f, #0d2038, #1b3a5e);
+      background-size: 400% 400%;
+      animation: bgMove 18s ease infinite;
+    }
+    @keyframes bgMove {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
     }
 
     /* LOBBY */
-    #lobby { width: 360px; max-width: 92%; }
+    #lobby { width: 380px; max-width: 92%; }
     .panel {
-      padding: 36px 28px;
+      padding: 40px 30px 30px;
       text-align: center;
-      background: rgba(8, 17, 30, 0.96);
-      border: 1px solid #395879;
-      border-radius: 14px;
-      box-shadow: 0 15px 55px rgba(0,0,0,0.6);
+      background: rgba(10, 22, 38, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(120, 170, 220, 0.25);
+      border-radius: 20px;
+      box-shadow: 0 25px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
-    .logo { font-size: 56px; line-height: 1; }
+    .logo {
+      font-size: 68px;
+      line-height: 1;
+      filter: drop-shadow(0 6px 14px rgba(80, 160, 255, 0.55));
+      animation: float 3.5s ease-in-out infinite;
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
     .panel h1 {
-      margin: 10px 0 28px;
-      font-size: 30px;
-      letter-spacing: 4px;
-      color: #e7f1ff;
+      margin: 10px 0 30px;
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: 8px;
+      background: linear-gradient(90deg, #ffffff, #8fc7ff, #ffffff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
     .panel h2 {
       margin: 0 0 22px;
-      font-size: 16px;
-      letter-spacing: 3px;
-      color: #a9c9e9;
+      font-size: 14px;
+      letter-spacing: 4px;
+      color: #9fc4ea;
     }
+
     .menu-btn {
+      position: relative;
       display: block;
       width: 100%;
-      padding: 16px;
+      padding: 17px;
       margin-bottom: 14px;
       border: none;
-      border-radius: 8px;
-      color: white;
+      border-radius: 12px;
+      color: #fff;
       font-size: 15px;
-      font-weight: bold;
-      letter-spacing: 2px;
+      font-weight: 700;
+      letter-spacing: 3px;
       cursor: pointer;
-      transition: 0.15s;
+      overflow: hidden;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
     }
-    .menu-btn:hover:not(:disabled) { transform: translateY(-2px); }
-    .green { background: linear-gradient(135deg, #3cb25a, #258a41); }
-    .green:hover:not(:disabled) { background: linear-gradient(135deg, #4cc76a, #2e9e4f); }
-    .orange { background: linear-gradient(135deg, #e0a030, #b87a14); }
-    .orange:hover { background: linear-gradient(135deg, #f0b444, #c98a1e); }
-    .red { background: linear-gradient(135deg, #d9453d, #a82b25); }
-    .red:hover { background: linear-gradient(135deg, #ec574f, #bb352e); }
-    .gray { background: #303c4c; border: 1px solid #596a7c; }
-    .gray:hover { background: #3d4c60; }
+    .menu-btn::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -80%;
+      width: 50%;
+      height: 100%;
+      background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+      transform: skewX(-20deg);
+      transition: left 0.5s;
+    }
+    .menu-btn:hover:not(:disabled) {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      filter: brightness(1.08);
+    }
+    .menu-btn:hover:not(:disabled)::after { left: 130%; }
+    .menu-btn:active:not(:disabled) { transform: translateY(0); }
+
+    .green  { background: linear-gradient(135deg, #43c466, #1f8a3d); }
+    .orange { background: linear-gradient(135deg, #f0b13c, #c27a10); }
+    .red    { background: linear-gradient(135deg, #ea5149, #a82620); }
+    .gray   { background: linear-gradient(135deg, #3b4a5e, #27323f); border: 1px solid #596a7c; }
+
     .soon {
-      background: #1d2938;
+      background: rgba(30, 44, 62, 0.7);
       border: 1px dashed #4a6079;
       color: #7d92a9;
       cursor: not-allowed;
+      box-shadow: none;
     }
     .soon small {
       display: block;
-      margin-top: 4px;
+      margin-top: 5px;
       font-size: 10px;
-      letter-spacing: 3px;
+      letter-spacing: 4px;
       color: #ffd45c;
+    }
+
+    /* YOUTUBE */
+    .yt-box {
+      position: fixed;
+      left: 40px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 230px;
+      padding: 20px 18px;
+      text-align: center;
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: #9fc4ea;
+      background: rgba(10, 22, 38, 0.8);
+      border: 1px solid rgba(120, 170, 220, 0.25);
+      border-radius: 16px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+    }
+    .yt-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      padding: 11px 24px;
+      background: linear-gradient(135deg, #ff2b2b, #cc0000);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-decoration: none;
+      border-radius: 999px;
+      box-shadow: 0 6px 16px rgba(255, 0, 0, 0.3);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .yt-btn:hover {
+      transform: translateY(-3px) scale(1.03);
+      box-shadow: 0 10px 22px rgba(255, 0, 0, 0.45);
+    }
+    .yt-name { margin-top: 10px; font-size: 10px; letter-spacing: 2px; color: #7d92a9; }
+
+    @media (max-width: 900px) {
+      .yt-box {
+        top: auto;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+      }
     }
 
     /* GAME */
@@ -82,14 +172,30 @@
       display: none;
       flex-direction: column;
       align-items: center;
-      gap: 14px;
+      gap: 18px;
+      padding: 16px;
     }
-    #status { min-height: 22px; font-weight: bold; text-align: center; }
+    #status {
+      min-height: 40px;
+      padding: 10px 24px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-align: center;
+      background: rgba(10, 22, 38, 0.8);
+      border: 1px solid rgba(120, 170, 220, 0.3);
+      border-radius: 999px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
     #board {
       display: grid;
       grid-template-columns: repeat(8, 1fr);
-      width: min(92vw, 480px);
-      border: 3px solid #3a6a9a;
+      width: min(92vw, 500px);
+      border: 8px solid #1c3a5c;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6), 0 0 0 2px rgba(120, 170, 220, 0.25);
     }
     .sq {
       aspect-ratio: 1;
@@ -99,30 +205,43 @@
       cursor: pointer;
       user-select: none;
       font-size: 36px;
+      transition: filter 0.1s;
     }
-    .light { background: #f0f4fc; }
+    .sq:hover { filter: brightness(1.1); }
+    .light { background: #eef3fb; }
     .dark { background: #4b8be8; }
     .sq img {
       width: 88%;
       height: 88%;
       object-fit: contain;
       pointer-events: none;
+      filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35));
+      transition: transform 0.15s;
     }
-    .sel { background: #f7e26b !important; }
-    .check { background-image: radial-gradient(circle, #ff3b3b 25%, rgba(255,59,59,0) 75%); }
-    .hint { background-image: radial-gradient(circle, rgba(0,0,0,.3) 20%, transparent 22%); }
-    .hint.cap { background-image: none; box-shadow: inset 0 0 0 4px rgba(220,60,60,.7); }
-    .controls { display: flex; gap: 10px; }
+    .sq:hover img { transform: scale(1.06); }
+
+    .sel { background: #f7e26b !important; box-shadow: inset 0 0 14px rgba(255, 190, 0, 0.7); }
+    .check { background-image: radial-gradient(circle, #ff3b3b 25%, rgba(255, 59, 59, 0) 75%); }
+    .hint { background-image: radial-gradient(circle, rgba(20, 40, 70, 0.4) 20%, transparent 22%); }
+    .hint.cap {
+      background-image: none;
+      box-shadow: inset 0 0 0 5px rgba(230, 60, 60, 0.8);
+    }
+
+    .controls { display: flex; gap: 12px; }
     .small-btn {
-      padding: 10px 18px;
-      border: 1px solid #527ba0;
-      border-radius: 6px;
-      background: #244d73;
-      color: white;
-      font-weight: bold;
+      padding: 12px 22px;
+      border: 1px solid rgba(120, 170, 220, 0.4);
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2c5b8a, #1a3a5c);
+      color: #fff;
+      font-weight: 700;
+      letter-spacing: 1px;
       cursor: pointer;
+      box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35);
+      transition: transform 0.15s, filter 0.15s;
     }
-    .small-btn:hover { background: #326d9d; }
+    .small-btn:hover { transform: translateY(-2px); filter: brightness(1.15); }
   </style>
 </head>
 <body>
@@ -147,6 +266,12 @@
         <button id="btnHard" class="menu-btn red">HARD</button>
         <button id="btnBack" class="menu-btn gray">BACK</button>
       </div>
+    </div>
+
+    <div class="yt-box">
+      FOLLOW US IN YOUTUBE<br>
+      <a class="yt-btn" href="https://www.youtube.com/@karaqqa" target="_blank" rel="noopener">▶ SUBSCRIBE</a>
+      <div class="yt-name">youtube.com/@karaqqa</div>
     </div>
   </div>
 
@@ -592,8 +717,3 @@
   </script>
 </body>
 </html>
-<div class="yt-box">
-  FOLLOW US IN YOUTUBE<br>
-  <a class="yt-btn" href="https://www.youtube.com/@karaqqa" target="_blank" rel="noopener">▶ SUBSCRIBE</a>
-  <div class="yt-name">youtube.com/@karaqqa</div>
-</div>
