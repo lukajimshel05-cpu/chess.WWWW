@@ -219,7 +219,7 @@
       box-shadow: inset 0 0 0 5px rgba(230, 60, 60, 0.8);
     }
 
-    .controls { display: flex; gap: 12px; }
+    .controls { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
     .small-btn {
       padding: 12px 22px;
       border: 1px solid rgba(120, 170, 220, 0.4);
@@ -233,6 +233,18 @@
       transition: transform 0.15s, filter 0.15s;
     }
     .small-btn:hover { transform: translateY(-2px); filter: brightness(1.15); }
+
+    /* GIVE UP BUTTON */
+    #giveUp {
+      display: none;
+      background: linear-gradient(135deg, #ed514a, #a82020);
+      border: 1px solid rgba(255, 170, 170, 0.5);
+    }
+    #giveUp:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
 
     @media (max-width: 700px) {
       body { padding: 20px 0; }
@@ -296,6 +308,7 @@
     <div id="status"></div>
     <div id="board"></div>
     <div class="controls">
+      <button id="giveUp" class="small-btn">🏳 GIVE UP</button>
       <button id="reset" class="small-btn">ახალი თამაში</button>
       <button id="menu" class="small-btn">მენიუ</button>
     </div>
@@ -360,7 +373,6 @@
       localStorage.setItem("chessPlayerName", playerName);
       updatePlayerNameDisplay();
 
-      // თუ ონლაინ თამაშში ხარ, ახალი სახელიც Firebase-ში განახლდეს.
       if (onlineMode && onlineMatchRef && onlineColor) {
         onlineMatchRef.child("playerNames/" + onlineColor)
           .set(playerName)
@@ -392,6 +404,13 @@
     var onlineStatusEl = document.getElementById("onlineStatus");
     var firebaseReady = false;
 
+    var giveUpButton = document.getElementById("giveUp");
+
+    /* NEW: WAITING SEARCH TRACKING */
+    var waitingAssignmentRef = null;
+    var waitingAssignmentListener = null;
+    var waitingTimeout = null;
+
     try {
       if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
       window.chessAuth = firebase.auth();
@@ -418,6 +437,115 @@
       onlineMatchRef = null;
     }
 
+    /* NEW: STOP OLD WAITING LISTENER */
+    function stopWaitingListener() {
+      if (waitingAssignmentRef && waitingAssignmentListener) {
+        waitingAssignmentRef.off("value", waitingAssignmentListener);
+      }
+
+      waitingAssignmentRef = null;
+      waitingAssignmentListener = null;
+
+      if (waitingTimeout) {
+        clearTimeout(waitingTimeout);
+        waitingTimeout = null;
+      }
+    }
+
+    /* NEW: REMOVE OLD COMPLETED MATCH ASSIGNMENT */
+    async function clearOldMatchmakingState(uid) {
+      var db = window.chessDb;
+      var assignmentRef = db.ref("matchmaking/assignments/" + uid);
+
+      // First inspect the old assignment.
+      var assignmentSnapshot = await assignmentRef.once("value");
+      var oldAssignment = assignmentSnapshot.val();
+
+      if (oldAssignment && oldAssignment.matchId) {
+        var oldMatchId = oldAssignment.matchId;
+
+        // Check the main match location first.
+        var oldMatchSnapshot = await db.ref(
+          "matches/" + oldMatchId
+        ).once("value");
+
+        var oldMatchData = oldMatchSnapshot.val();
+
+        // If not copied yet, check the matchmaking backup.
+        if (!oldMatchData) {
+          var backupSnapshot = await db.ref(
+            "matchmaking/matches/" + oldMatchId
+          ).once("value");
+
+          oldMatchData = backupSnapshot.val();
+        }
+
+        // Never silently remove an active match assignment.
+        if (oldMatchData && !oldMatchData.over) {
+          throw new Error(
+            "შენ უკვე გაქვს აქტიური ონლაინ თამაში. ჯერ ის დაასრულე."
+          );
+        }
+
+        // Completed or missing match: remove only this player's assignment.
+        await assignmentRef.remove();
+      }
+
+      // Remove this player's old waiting entry, if it belongs to them.
+      await db.ref("matchmaking/waiting").transaction(function (current) {
+        if (current && current.uid === uid) {
+          return null;
+        }
+
+        return current;
+      });
+    }
+
+    /* GIVE UP SYSTEM */
+    async function surrenderOnlineGame() {
+      if (!onlineMode || !onlineMatchRef || !onlineColor || over) {
+        return;
+      }
+
+      var confirmed = confirm(
+        "ნამდვილად გინდა დანებება? დათანხმების შემთხვევაში წააგებ."
+      );
+
+      if (!confirmed) return;
+
+      giveUpButton.disabled = true;
+      giveUpButton.textContent = "SURRENDERING...";
+
+      try {
+        var transaction = await onlineMatchRef.transaction(function (current) {
+          if (!current || current.over) {
+            return;
+          }
+
+          current.over = true;
+          current.winner = onlineColor === "white" ? "black" : "white";
+          current.result = "resignation";
+          current.surrenderedBy = onlineColor;
+          current.updatedAt = firebase.database.ServerValue.TIMESTAMP;
+
+          return current;
+        });
+
+        if (!transaction.committed) {
+          giveUpButton.disabled = true;
+          statusEl.textContent = "თამაში უკვე დასრულებულია.";
+        }
+
+      } catch (err) {
+        console.error("Give up error:", err);
+        giveUpButton.disabled = false;
+        giveUpButton.textContent = "🏳 GIVE UP";
+        statusEl.textContent = "დანებება ვერ მოხერხდა: " + err.message;
+      }
+    }
+
+    giveUpButton.addEventListener("click", surrenderOnlineGame);
+
     function applyOnlineSnapshot(data) {
       if (!data || !data.board) return;
 
@@ -442,6 +570,10 @@
       busy = false;
 
       applyingRemoteState = false;
+
+      giveUpButton.disabled = over;
+      giveUpButton.textContent = over ? "GAME OVER" : "🏳 GIVE UP";
+
       render();
     }
 
@@ -465,6 +597,8 @@
     }
 
     function enterOnlineMatch(matchId, color) {
+      stopWaitingListener();
+
       onlineMode = true;
       onlineColor = color;
       onlineMatchId = matchId;
@@ -472,6 +606,10 @@
 
       lobbyEl.style.display = "none";
       gameEl.style.display = "flex";
+
+      giveUpButton.style.display = "inline-block";
+      giveUpButton.disabled = false;
+      giveUpButton.textContent = "🏳 GIVE UP";
 
       clearTimeout(botTimer);
       cancelDrag();
@@ -493,6 +631,42 @@
       statusEl.textContent = "მეტოქეს ვუკავშირდები...";
     }
 
+    async function loadAssignedMatch(matchId, color) {
+      var db = window.chessDb;
+      var matchPath = db.ref("matchmaking/matches/" + matchId);
+      var matchSnapshot = await matchPath.once("value");
+      var matchData = matchSnapshot.val();
+
+      if (!matchData) {
+        throw new Error("თამაშის მონაცემები ვერ მოიძებნა.");
+      }
+
+      // Do not enter an already finished match.
+      if (matchData.over) {
+        await db.ref("matchmaking/assignments/" + onlineUid).remove();
+        throw new Error(
+          "ეს მატჩი უკვე დასრულებულია. ხელახლა დააჭირე PLAY ONLINE-ს."
+        );
+      }
+
+      await db.ref("matches/" + matchId).transaction(function (existing) {
+        return existing || matchData;
+      });
+
+      // Verify the final match is still active.
+      var finalSnapshot = await db.ref("matches/" + matchId).once("value");
+      var finalData = finalSnapshot.val();
+
+      if (!finalData || finalData.over) {
+        await db.ref("matchmaking/assignments/" + onlineUid).remove();
+        throw new Error(
+          "მატჩი უკვე დასრულებულია. ხელახლა დააჭირე PLAY ONLINE-ს."
+        );
+      }
+
+      enterOnlineMatch(matchId, color);
+    }
+
     async function findOnlineMatch() {
       if (!firebaseReady) {
         setOnlineStatus("Firebase ვერ ჩაიტვირთა. შეამოწმე ინტერნეტი.");
@@ -500,6 +674,9 @@
       }
 
       var button = document.getElementById("btnPlayer");
+
+      stopWaitingListener();
+
       button.disabled = true;
       button.textContent = "SEARCHING...";
       setOnlineStatus("მოთამაშეს ვეძებ...");
@@ -507,6 +684,9 @@
       try {
         var credential = await window.chessAuth.signInAnonymously();
         onlineUid = credential.user.uid;
+
+        // IMPORTANT: clean the old completed match before searching again.
+        await clearOldMatchmakingState(onlineUid);
 
         var matchmakingRef = window.chessDb.ref("matchmaking");
         var newMatchId = window.chessDb.ref("matches").push().key;
@@ -521,6 +701,7 @@
           current.assignments = current.assignments || {};
           current.matches = current.matches || {};
 
+          // Never match a player against the same UID.
           if (current.waiting && current.waiting.uid !== onlineUid) {
             var waitingPlayer = current.waiting;
             current.waiting = null;
@@ -564,7 +745,8 @@
               createdAt: Date.now()
             };
 
-          } else if (!current.waiting || current.waiting.uid === onlineUid) {
+          } else {
+            // No opponent yet: put this player in the waiting slot.
             current.waiting = {
               uid: onlineUid,
               name: playerName,
@@ -586,11 +768,11 @@
         if (!assignment) {
           setOnlineStatus("მეტოქეს ველოდები... დატოვე ეს ფანჯარა ღია.");
 
-          var assignmentRef = matchmakingRef.child(
+          waitingAssignmentRef = matchmakingRef.child(
             "assignments/" + onlineUid
           );
 
-          var waitingTimeout = setTimeout(function () {
+          waitingTimeout = setTimeout(function () {
             if (!onlineMode) {
               setOnlineStatus(
                 "ჯერ მეტოქე არ ჩანს. დაელოდე ან სცადე თავიდან."
@@ -598,55 +780,31 @@
             }
           }, 25000);
 
-          assignmentRef.on("value", async function (snap) {
+          waitingAssignmentListener = async function (snap) {
             var found = snap.val();
 
-            if (found && !onlineMode) {
-              clearTimeout(waitingTimeout);
-              assignmentRef.off();
+            if (!found || onlineMode) return;
 
-              try {
-                var matchPath = matchmakingRef.child(
-                  "matches/" + found.matchId
-                );
-                var matchSnapshot = await matchPath.once("value");
-                var matchData = matchSnapshot.val();
+            stopWaitingListener();
 
-                if (matchData) {
-                  await window.chessDb.ref(
-                    "matches/" + found.matchId
-                  ).transaction(function (existing) {
-                    return existing || matchData;
-                  });
-
-                  enterOnlineMatch(found.matchId, found.color);
-                } else {
-                  setOnlineStatus("თამაშის მონაცემები ვერ მოიძებნა. სცადე თავიდან.");
-                }
-              } catch (err) {
-                setOnlineStatus("შეცდომა: " + err.message);
-              }
+            try {
+              await loadAssignedMatch(found.matchId, found.color);
+            } catch (err) {
+              console.error("Assigned match error:", err);
+              setOnlineStatus("შეცდომა: " + err.message);
             }
-          });
+          };
+
+          waitingAssignmentRef.on(
+            "value",
+            waitingAssignmentListener
+          );
 
         } else {
-          var matchData = rootData.matches &&
-            rootData.matches[assignment.matchId];
-
-          if (matchData) {
-            await window.chessDb
-              .ref("matches/" + assignment.matchId)
-              .transaction(function (existing) {
-                return existing || matchData;
-              });
-
-            enterOnlineMatch(
-              assignment.matchId,
-              assignment.color
-            );
-          } else {
-            throw new Error("თამაშის მონაცემები ვერ მოიძებნა.");
-          }
+          await loadAssignedMatch(
+            assignment.matchId,
+            assignment.color
+          );
         }
 
       } catch (err) {
@@ -704,6 +862,14 @@
     }
 
     function startGame(level) {
+      onlineMode = false;
+      onlineColor = null;
+      onlineMatchId = null;
+      stopOnlineListener();
+      stopWaitingListener();
+
+      giveUpButton.style.display = "none";
+
       difficulty = level;
       lobbyEl.style.display = "none";
       gameEl.style.display = "flex";
@@ -714,6 +880,7 @@
       clearTimeout(botTimer);
       cancelDrag();
       busy = false;
+      giveUpButton.style.display = "none";
       gameEl.style.display = "none";
       lobbyEl.style.display = "block";
       showMain();
@@ -1305,8 +1472,14 @@
 
       if (onlineMode) {
         if (over) {
-          if (result === "stalemate") {
+          if (result === "resignation") {
+            text = winner === onlineColor
+              ? "მეტოქე დანებდა — შენ მოიგე! 🏆"
+              : "შენ დანებდი — წააგე! 🏳";
+
+          } else if (result === "stalemate") {
             text = "ფრე 🤝";
+
           } else {
             text = (winner === onlineColor
               ? "შენ მოიგე! 🎉"
@@ -1349,7 +1522,9 @@
       onlineMode = false;
       onlineColor = null;
       onlineMatchId = null;
+      giveUpButton.style.display = "none";
       stopOnlineListener();
+      stopWaitingListener();
       showDifficulty();
     });
 
@@ -1389,15 +1564,29 @@
       newGame();
     });
 
-    document.getElementById("menu").addEventListener("click", function () {
-      if (onlineMode) {
-        if (onlineMatchRef && onlineColor) {
-          onlineMatchRef.child("players").child(onlineColor).remove()
-            .catch(function (err) {
-              console.error("Leave match error:", err);
-            });
-        }
+    document.getElementById("menu").addEventListener("click", async function () {
+      // Stop any old queue listener.
+      stopWaitingListener();
 
+      // If this player was still waiting, remove only their waiting entry.
+      if (onlineUid && window.chessDb) {
+        try {
+          await window.chessDb.ref("matchmaking/waiting").transaction(
+            function (current) {
+              if (current && current.uid === onlineUid) {
+                return null;
+              }
+
+              return current;
+            }
+          );
+        } catch (err) {
+          console.error("Waiting cleanup error:", err);
+        }
+      }
+
+      if (onlineMode) {
+        // Do not delete players/{color}; it stores the match's player UID.
         onlineMode = false;
         onlineColor = null;
         onlineMatchId = null;
