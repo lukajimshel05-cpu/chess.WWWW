@@ -99,6 +99,7 @@
     }
     .menu-btn:hover:not(:disabled)::after { left: 130%; }
     .menu-btn:active:not(:disabled) { transform: translateY(0); }
+    .menu-btn:disabled { opacity: 0.65; cursor: wait; }
 
     .green  { background: linear-gradient(135deg, #43c466, #1f8a3d); }
     .orange { background: linear-gradient(135deg, #f0b13c, #c27a10); }
@@ -125,6 +126,7 @@
       color: #9fc4ea;
       font-size: 12px;
       letter-spacing: 1px;
+      overflow-wrap: anywhere;
     }
 
     /* PLAYER NAME */
@@ -153,9 +155,7 @@
       letter-spacing: 2px;
       cursor: pointer;
     }
-    .name-change-btn:hover {
-      filter: brightness(1.2);
-    }
+    .name-change-btn:hover { filter: brightness(1.2); }
 
     /* GAME */
     #game {
@@ -235,26 +235,12 @@
     .small-btn:hover { transform: translateY(-2px); filter: brightness(1.15); }
 
     @media (max-width: 700px) {
-      body {
-        padding: 20px 0;
-      }
-      #lobby {
-        margin: auto;
-      }
-      #lobby > div[style*="position:fixed"] {
-        display: none;
-      }
-      #game {
-        width: 100%;
-        padding: 8px;
-      }
-      #board {
-        width: min(96vw, 500px);
-      }
-      #status {
-        max-width: 96vw;
-        font-size: 12px;
-      }
+      body { padding: 20px 0; }
+      #lobby { margin: auto; }
+      #lobby > div[style*="position:fixed"] { display: none; }
+      #game { width: 100%; padding: 8px; }
+      #board { width: min(96vw, 500px); }
+      #status { max-width: 96vw; font-size: 12px; }
     }
   </style>
 </head>
@@ -270,12 +256,9 @@
         <button id="btnPlayer" class="menu-btn orange">PLAY ONLINE</button>
         <div id="onlineStatus" aria-live="polite"></div>
 
-        <!-- NEW PLAYER NAME FEATURE -->
         <div class="name-box">
           <div id="playerNameLabel">PLAYER: მოთამაშე</div>
-          <button id="btnChangeName" class="name-change-btn">
-            CHANGE NAME
-          </button>
+          <button id="btnChangeName" class="name-change-btn">CHANGE NAME</button>
         </div>
       </div>
 
@@ -288,7 +271,7 @@
       </div>
     </div>
 
-    <!-- YOUTUBE + DISCORD ბარათი -->
+    <!-- YOUTUBE + DISCORD -->
     <div style="position:fixed; top:50%; left:40px; transform:translateY(-50%); width:230px; padding:20px 18px; text-align:center; font-family:Arial,sans-serif; font-size:11px; letter-spacing:3px; color:#9fc4ea; background:rgba(10,22,38,0.85); border:1px solid rgba(120,170,220,0.3); border-radius:16px; box-shadow:0 14px 40px rgba(0,0,0,0.5);">
       FOLLOW US IN YOUTUBE
       <br>
@@ -321,6 +304,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
   <script>
     window.onerror = function (msg, src, line) {
       var s = document.getElementById("status");
@@ -347,20 +331,17 @@
     var botTimer = null;
     var drag = null;
 
-    // PLAYER NAME
+    /* PLAYER NAME */
     var playerName = localStorage.getItem("chessPlayerName") || "მოთამაშე";
     var onlineOpponentName = "მეტოქე";
 
     function updatePlayerNameDisplay() {
       var label = document.getElementById("playerNameLabel");
-      if (label) {
-        label.textContent = "PLAYER: " + playerName;
-      }
+      if (label) label.textContent = "PLAYER: " + playerName;
     }
 
     function changePlayerName() {
       var newName = prompt("შეიყვანე ახალი სახელი:", playerName);
-
       if (newName === null) return;
 
       newName = newName.trim();
@@ -378,13 +359,22 @@
       playerName = newName;
       localStorage.setItem("chessPlayerName", playerName);
       updatePlayerNameDisplay();
+
+      // თუ ონლაინ თამაშში ხარ, ახალი სახელიც Firebase-ში განახლდეს.
+      if (onlineMode && onlineMatchRef && onlineColor) {
+        onlineMatchRef.child("playerNames/" + onlineColor)
+          .set(playerName)
+          .catch(function (err) {
+            console.error("Name update error:", err);
+          });
+      }
     }
 
-    // FIREBASE ONLINE MULTIPLAYER
+    /* FIREBASE CONFIG */
     var firebaseConfig = {
-      apiKey: "AIzaSyDG-byLVkDyb8YXPUVvH0LiFDLOSXVPbU1",
+      apiKey: "AIzaSyDG-byLVkDyb8YXPUVvH0LiFDLOSXVPb1U",
       authDomain: "chess-99f77.firebaseapp.com",
-      databaseURL: "https://chess-99f77-default-rtdb.europe-west1.firebasedatabase.app/",
+      databaseURL: "https://chess-99f77-default-rtdb.europe-west1.firebasedatabase.app",
       projectId: "chess-99f77",
       storageBucket: "chess-99f77.firebasestorage.app",
       messagingSenderId: "712300531030",
@@ -432,15 +422,16 @@
       if (!data || !data.board) return;
 
       applyingRemoteState = true;
+
       board = data.board.map(function (row) {
         return row.split("");
       });
+
       whiteTurn = !!data.whiteTurn;
       over = !!data.over;
       winner = data.winner || null;
       result = data.result || null;
 
-      // LOAD OPPONENT NAME
       var names = data.playerNames || {};
       onlineOpponentName =
         names[onlineColor === "white" ? "black" : "white"] || "მეტოქე";
@@ -449,6 +440,7 @@
       moves = [];
       checkNow = inCheck(board, whiteTurn);
       busy = false;
+
       applyingRemoteState = false;
       render();
     }
@@ -522,10 +514,12 @@
         var transaction = await matchmakingRef.transaction(function (current) {
           current = current || {
             waiting: null,
-            assignments: {}
+            assignments: {},
+            matches: {}
           };
 
           current.assignments = current.assignments || {};
+          current.matches = current.matches || {};
 
           if (current.waiting && current.waiting.uid !== onlineUid) {
             var waitingPlayer = current.waiting;
@@ -548,8 +542,6 @@
               matchId: newMatchId,
               color: "black"
             };
-
-            current.matches = current.matches || {};
 
             current.matches[newMatchId] = {
               board: START.slice(),
@@ -601,18 +593,39 @@
           var waitingTimeout = setTimeout(function () {
             if (!onlineMode) {
               setOnlineStatus(
-                "ჯერ მეტოქე არ ჩანს. დაელოდე ან გადატვირთე გვერდი."
+                "ჯერ მეტოქე არ ჩანს. დაელოდე ან სცადე თავიდან."
               );
             }
           }, 25000);
 
-          assignmentRef.on("value", function (snap) {
+          assignmentRef.on("value", async function (snap) {
             var found = snap.val();
 
             if (found && !onlineMode) {
               clearTimeout(waitingTimeout);
               assignmentRef.off();
-              enterOnlineMatch(found.matchId, found.color);
+
+              try {
+                var matchPath = matchmakingRef.child(
+                  "matches/" + found.matchId
+                );
+                var matchSnapshot = await matchPath.once("value");
+                var matchData = matchSnapshot.val();
+
+                if (matchData) {
+                  await window.chessDb.ref(
+                    "matches/" + found.matchId
+                  ).transaction(function (existing) {
+                    return existing || matchData;
+                  });
+
+                  enterOnlineMatch(found.matchId, found.color);
+                } else {
+                  setOnlineStatus("თამაშის მონაცემები ვერ მოიძებნა. სცადე თავიდან.");
+                }
+              } catch (err) {
+                setOnlineStatus("შეცდომა: " + err.message);
+              }
             }
           });
 
@@ -623,18 +636,33 @@
           if (matchData) {
             await window.chessDb
               .ref("matches/" + assignment.matchId)
-              .set(matchData);
+              .transaction(function (existing) {
+                return existing || matchData;
+              });
 
             enterOnlineMatch(
               assignment.matchId,
               assignment.color
             );
+          } else {
+            throw new Error("თამაშის მონაცემები ვერ მოიძებნა.");
           }
         }
 
       } catch (err) {
         console.error(err);
-        setOnlineStatus("შეცდომა: " + (err.message || err));
+
+        var errorMessage = err.message || String(err);
+
+        if (errorMessage.indexOf("api-key-not-valid") !== -1) {
+          setOnlineStatus("Firebase API Key არასწორია ან შეზღუდულია. შეამოწმე Google Cloud Credentials.");
+        } else if (errorMessage.indexOf("operation-not-allowed") !== -1) {
+          setOnlineStatus("Firebase-ში Anonymous Authentication ჩართე.");
+        } else if (errorMessage.indexOf("permission-denied") !== -1) {
+          setOnlineStatus("Firebase Database Rules არ აძლევს თამაშს წვდომას.");
+        } else {
+          setOnlineStatus("შეცდომა: " + errorMessage);
+        }
 
       } finally {
         button.disabled = false;
@@ -663,7 +691,7 @@
       });
     }
 
-    /* ---------- LOBBY ---------- */
+    /* LOBBY */
 
     function showMain() {
       mainMenuEl.style.display = "block";
@@ -691,7 +719,7 @@
       showMain();
     }
 
-    /* ---------- CHESS RULES ---------- */
+    /* CHESS RULES */
 
     function getMoves(bd, r, c) {
       var p = bd[r][c];
@@ -841,7 +869,7 @@
       return false;
     }
 
-    /* ---------- GAME FLOW ---------- */
+    /* GAME FLOW */
 
     function newGame() {
       clearTimeout(botTimer);
@@ -917,7 +945,7 @@
       }
     }
 
-    /* ---------- DRAG & DROP ---------- */
+    /* DRAG & DROP */
 
     function moveGhost(e) {
       if (!drag) return;
@@ -993,7 +1021,7 @@
       }
     });
 
-    /* ---------- BOT ---------- */
+    /* BOT */
 
     function allMoves(bd, white) {
       var list = [];
@@ -1191,7 +1219,7 @@
       }, 500);
     }
 
-    /* ---------- RENDER ---------- */
+    /* RENDER */
 
     function makeSquare(r, c) {
       var sq = document.createElement("div");
@@ -1315,7 +1343,7 @@
       statusEl.textContent = text;
     }
 
-    /* ---------- BUTTONS ---------- */
+    /* BUTTONS */
 
     document.getElementById("btnBot").addEventListener("click", function () {
       onlineMode = false;
@@ -1344,7 +1372,6 @@
 
     document.getElementById("btnBack").addEventListener("click", showMain);
 
-    // CHANGE PLAYER NAME BUTTON
     document.getElementById("btnChangeName").addEventListener(
       "click",
       changePlayerName
@@ -1364,8 +1391,11 @@
 
     document.getElementById("menu").addEventListener("click", function () {
       if (onlineMode) {
-        if (onlineMatchRef) {
-          onlineMatchRef.child("players").child(onlineColor).remove();
+        if (onlineMatchRef && onlineColor) {
+          onlineMatchRef.child("players").child(onlineColor).remove()
+            .catch(function (err) {
+              console.error("Leave match error:", err);
+            });
         }
 
         onlineMode = false;
