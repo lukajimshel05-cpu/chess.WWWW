@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ka">
 <head>
@@ -403,6 +402,7 @@
     var applyingRemoteState = false;
     var onlineStatusEl = document.getElementById("onlineStatus");
     var firebaseReady = false;
+    var presenceRef = null;
 
     var giveUpButton = document.getElementById("giveUp");
 
@@ -452,51 +452,107 @@
       }
     }
 
-    /* NEW: REMOVE OLD COMPLETED MATCH ASSIGNMENT */
+    /* FIREBASE PRESENCE: detect players who closed the page */
+    async function registerPresence(uid) {
+      if (!uid || !window.chessDb) return;
+
+      presenceRef = window.chessDb.ref("presence/" + uid);
+
+      // Firebase will remove this record after the connection is lost.
+      await presenceRef.onDisconnect().remove();
+      await presenceRef.set({
+        state: "online",
+        lastChanged: firebase.database.ServerValue.TIMESTAMP
+      });
+    }
+
+    /* Remove a waiting slot if its owner is no longer connected. */
+    async function clearStaleWaitingEntry(uid) {
+      var db = window.chessDb;
+      var waitingRef = db.ref("matchmaking/waiting");
+      var waitingSnapshot = await waitingRef.once("value");
+      var waiting = waitingSnapshot.val();
+
+      if (!waiting || !waiting.uid || waiting.uid === uid) return;
+
+      var waitingPresence = await db.ref(
+        "presence/" + waiting.uid
+      ).once("value");
+
+      if (!waitingPresence.exists()) {
+        await waitingRef.transaction(function (current) {
+          if (current && current.uid === waiting.uid) return null;
+          return current;
+        });
+      }
+    }
+
+    /* Clear this player's old matchmaking state safely. */
     async function clearOldMatchmakingState(uid) {
       var db = window.chessDb;
       var assignmentRef = db.ref("matchmaking/assignments/" + uid);
 
-      // First inspect the old assignment.
+      // Check presence BEFORE registering this new page session.
+      var previousPresence = await db.ref("presence/" + uid).once("value");
+      var wasAlreadyOnline = previousPresence.exists();
+
       var assignmentSnapshot = await assignmentRef.once("value");
       var oldAssignment = assignmentSnapshot.val();
 
       if (oldAssignment && oldAssignment.matchId) {
         var oldMatchId = oldAssignment.matchId;
+        var mainMatchRef = db.ref("matches/" + oldMatchId);
+        var backupMatchRef = db.ref("matchmaking/matches/" + oldMatchId);
 
-        // Check the main match location first.
-        var oldMatchSnapshot = await db.ref(
-          "matches/" + oldMatchId
-        ).once("value");
-
+        var oldMatchSnapshot = await mainMatchRef.once("value");
         var oldMatchData = oldMatchSnapshot.val();
+        var usingBackup = false;
 
-        // If not copied yet, check the matchmaking backup.
         if (!oldMatchData) {
-          var backupSnapshot = await db.ref(
-            "matchmaking/matches/" + oldMatchId
-          ).once("value");
-
+          var backupSnapshot = await backupMatchRef.once("value");
           oldMatchData = backupSnapshot.val();
+          usingBackup = true;
         }
 
-        // Never silently remove an active match assignment.
         if (oldMatchData && !oldMatchData.over) {
-          throw new Error(
-            "შენ უკვე გაქვს აქტიური ონლაინ თამაში. ჯერ ის დაასრულე."
-          );
+          // If another tab/session is still connected, keep the active match.
+          if (wasAlreadyOnline) {
+            throw new Error(
+              "შენ უკვე გაქვს აქტიური ონლაინ თამაში სხვა ფანჯარაში."
+            );
+          }
+
+          // The old session disconnected: finish the abandoned match.
+          var targetRef = usingBackup ? backupMatchRef : mainMatchRef;
+          await targetRef.transaction(function (current) {
+            if (!current || current.over) return current;
+
+            var oldColor = current.players && current.players.white === uid
+              ? "white"
+              : "black";
+
+            current.over = true;
+            current.winner = oldColor === "white" ? "black" : "white";
+            current.result = "disconnect";
+            current.disconnectedPlayer = oldColor;
+            current.updatedAt = firebase.database.ServerValue.TIMESTAMP;
+            return current;
+          });
+
+          // Keep the main match copy in sync if the backup was used.
+          if (usingBackup) {
+            var finishedBackup = await backupMatchRef.once("value");
+            var finishedData = finishedBackup.val();
+            if (finishedData) await mainMatchRef.set(finishedData);
+          }
         }
 
-        // Completed or missing match: remove only this player's assignment.
         await assignmentRef.remove();
       }
 
       // Remove this player's old waiting entry, if it belongs to them.
       await db.ref("matchmaking/waiting").transaction(function (current) {
-        if (current && current.uid === uid) {
-          return null;
-        }
-
+        if (current && current.uid === uid) return null;
         return current;
       });
     }
@@ -685,8 +741,10 @@
         var credential = await window.chessAuth.signInAnonymously();
         onlineUid = credential.user.uid;
 
-        // IMPORTANT: clean the old completed match before searching again.
+        // Check and clean the previous session before registering this one.
         await clearOldMatchmakingState(onlineUid);
+        await registerPresence(onlineUid);
+        await clearStaleWaitingEntry(onlineUid);
 
         var matchmakingRef = window.chessDb.ref("matchmaking");
         var newMatchId = window.chessDb.ref("matches").push().key;
@@ -1476,6 +1534,11 @@
             text = winner === onlineColor
               ? "მეტოქე დანებდა — შენ მოიგე! 🏆"
               : "შენ დანებდი — წააგე! 🏳";
+
+          } else if (result === "disconnect") {
+            text = winner === onlineColor
+              ? "მეტოქე გაითიშა — შენ მოიგე! 🏆"
+              : "შენ გაითიშე — ეს თამაში დასრულდა.";
 
           } else if (result === "stalemate") {
             text = "ფრე 🤝";
